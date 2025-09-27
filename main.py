@@ -1,22 +1,39 @@
 import cv2
-import mediapipe as mp
 from pathlib import Path
 from core.landmarker import Landmarker
-from core.mesh_visualizer import MeshVisualizer
+from core.head_extractor import HeadExtractor
+from core.ui.utils import draw_points_on_image
 
-
-image_path = Path("assets/business-person.png")
-mp_image = mp.Image.create_from_file(str(image_path))
 
 model_path = Path("assets/face_landmarker.task")
 landmarker = Landmarker(model_path)
-with landmarker as lm:
-    result = lm.detect(mp_image)
 
-mesh_visualizer = MeshVisualizer()
-annotated_image = mesh_visualizer.draw_landmarks_on_image(
-    mp_image.numpy_view(), result)
 
-cv2.imshow("Picture", cv2.cvtColor(annotated_image, cv2.COLOR_RGB2BGR))
-cv2.waitKey(0)
-cv2.destroyAllWindows()
+def main():
+
+    cv2.namedWindow("Picture", cv2.WND_PROP_FULLSCREEN)
+
+    with landmarker as lm, HeadExtractor() as head_extractor:
+        while True:
+            frame = head_extractor.load_frame()
+
+            lm_result = lm.detect(frame)
+
+            points = head_extractor.calculate_points(frame, lm_result)
+
+            # Image visualization
+            if points:
+                annotated_image = draw_points_on_image(
+                    frame.numpy_view(), [point for point in points])
+
+                cv2.imshow("Picture", cv2.cvtColor(
+                    annotated_image, cv2.COLOR_RGB2BGR))
+
+            if cv2.waitKey(1) == ord('q'):
+                break
+
+    cv2.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()

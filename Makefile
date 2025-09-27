@@ -19,6 +19,9 @@ $(VENV)/bin/activate: requirements.txt
 run: $(VENV)/bin/activate
 	$(VENV)/bin/python $(MAIN)
 
+calib: $(VENV)/bin/activate
+	$(VENV)/bin/python -m core.calibration
+
 # Install dependencies
 install:
 	$(PIP) install -r requirements.txt
