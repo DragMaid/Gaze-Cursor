@@ -19,7 +19,8 @@ class Calibrator:
         self._calibration_points_px = self._calculate_calibration_px()
         self.current_calibration_index = 0
         self._calibration_results = {
-            segment: defaultdict(list) for segment in self.CALIBRATION_POINTS.keys()}
+            segment: defaultdict(list) for segment
+            in self.CALIBRATION_POINTS.keys()}
         self._calibration_extracted = None
         self._setup_ui()
 
