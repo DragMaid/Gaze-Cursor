@@ -3,3 +3,4 @@ opencv-python
 numpy
 flake8
 pytest
+scikit-learn
