@@ -37,7 +37,12 @@ class HeadExtractor:
         self.frame_h = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
     @staticmethod
-    def _calculate_points(mp_image, lm_res):
+    def _calculate_mid_point(point1, point2):
+        a = np.array(tuple(float(c) for c in point1))
+        b = np.array(tuple(float(c) for c in point2))
+        return (a + b) / 2
+
+    def _calculate_points(self, mp_image, lm_res):
         """
         Convert LandmarkerResult into structured points.
         Uses original iris and glabella calculation logic.
@@ -53,28 +58,54 @@ class HeadExtractor:
 
         lm_res = lm_res.face_landmarks[0]
 
-        LI = [convert_to_coordinates(
-            (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in LII]
-        RI = [convert_to_coordinates(
-            (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in RII]
+        LI = np.array(list(convert_to_coordinates(
+            (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in LII))
+        RI = np.array(list(convert_to_coordinates(
+            (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in RII))
         G = convert_to_coordinates((lm_res[GI].x, lm_res[GI].y), img.shape)
 
-        LIC = ((LI[0][0] + LI[1][0]) / 2, (LI[0][1] + LI[1][1]) / 2)
-        RIC = ((RI[0][0] + RI[1][0]) / 2, (RI[0][1] + RI[1][1]) / 2)
-        M = ((LIC[0] + RIC[0]) / 2, (LIC[1] + RIC[1]) / 2)
+        LIC = self._calculate_mid_point(LI[0], LI[1])
+        RIC = self._calculate_mid_point(RI[0], RI[1])
+        M = self._calculate_mid_point(LIC, RIC)
 
-        LID = sqrt(pow(LI[0][0] - LI[1][0], 2) + pow(LI[0][1] - LI[1][1], 2))
-        RID = sqrt(pow(RI[0][0] - RI[1][0], 2) + pow(RI[0][1] - RI[1][1], 2))
+        LID = sqrt(pow((LI[0] - LI[1])[0], 2) + pow((LI[0] - LI[1])[1], 2))
+        RID = sqrt(pow((RI[0] - RI[1])[0], 2) + pow((RI[0] - RI[1])[1], 2))
 
         AD = (LID + RID) / 2
 
-        return {
-            "LIC": LIC,
-            "RIC": RIC,
-            "G": G,
-            "M": M,
+        LEVS = [(158, 159), (145, 153)]  # Left eye vertical points
+        LEVS = [list(convert_to_coordinates(
+            (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in seg) for seg in LEVS]
+        LEV = tuple(tuple(self._calculate_mid_point(
+            seg[0], seg[1])) for seg in LEVS)
+
+        REVS = [(386, 385), (374, 380)]  # Right eye vertical points
+        REVS = [list(convert_to_coordinates(
+            (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in seg) for seg in REVS]
+        REV = tuple(tuple(self._calculate_mid_point(
+            seg[0], seg[1])) for seg in REVS)
+
+        LEHS = [33, 133]
+        LEH = tuple(convert_to_coordinates(
+            (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in LEHS)
+
+        REHS = [362, 263]  # Right Eye Horizontal points
+        REH = tuple(convert_to_coordinates(
+            (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in REHS)
+
+        points = {
+            "LIC": tuple(LIC),
+            "RIC": tuple(RIC),
+            "G": tuple(G),
+            "M": tuple(M),
             "AD": AD,
+            "LEV": LEV,
+            "REV": REV,
+            "LEH": LEH,
+            "REH": REH,
         }
+
+        return points
 
     def get_frame_size(self):
         return self.frame_w, self.frame_h
@@ -101,11 +132,17 @@ class HeadExtractor:
             return
 
         frame_np = np.copy(frame.numpy_view())
-        for point in self.head_points.values():
-            if not isinstance(point, tuple):
-                continue
-            point = tuple(int(c) for c in point)
-            cv2.circle(
-                frame_np, point, 2, (0, 255, 0), -1)
+        for points in self.head_points.values():
+            if isinstance(points, tuple):
+                if points and isinstance(points[0], tuple):
+                    for point in points:
+                        point = tuple(int(c) for c in point)
+                        cv2.circle(
+                            frame_np, point, 2, (0, 255, 0), -1)
+                else:
+                    point = tuple(int(c) for c in points)
+                    cv2.circle(
+                        frame_np, point, 2, (0, 255, 0), -1)
+
         cv2.imshow(self.name, cv2.cvtColor(
             frame_np, cv2.COLOR_RGB2BGR))
