@@ -30,21 +30,29 @@ def get_lm_points(lm, head_extractor):
     return points
 
 
+def get_click(points):
+    """Calculate which eye is blinking to register mouse click."""
+    D = calculate_euclidian_distance
+    RLIM = (D(*points["REVS1"]) + D(*points["REVS2"])) * D(*points["REHS"])
+    LLIM = (D(*points["LEVS1"]) + D(*points["LEVS2"])) * D(*points["LEHS"])
+    RIM = LLIM / RLIM
+
+    # return RIM
+    if RIM <= 0.6:
+        return "left"
+
+    if RIM > 1.5:
+        return "right"
+
+    return False
+
+
 def calibrate(calibrator, lm, head_extractor):
     """Run calibration UI until complete or quit."""
     while True:
         points = get_lm_points(lm, head_extractor)
 
         calibrator.run(points)
-
-        # D = calculate_euclidian_distance
-        # RLIM = (D(*points["REVS1"]) + D(*points["REVS2"])) * D(*points["REHS"])
-        # LLIM = (D(*points["LEVS1"]) + D(*points["LEVS2"])) * D(*points["LEHS"])
-        # RIM = LLIM / RLIM
-
-        # # print(RIM)
-        # if RIM <= 0.83:
-            # print(True)
 
         if not calibrator.is_calibrating:
             break
@@ -65,9 +73,9 @@ def train_models(calibrator):
     )
 
 
-def draw_cursor(frame, cx, cy):
-    """Draw the green gaze cursor on a white canvas."""
-    cv2.circle(frame, (cx, cy), radius=50, color=(0, 255, 0), thickness=2)
+# def draw_cursor(frame, cx, cy, radius=50, color=(0.255, 0)):
+    # """Draw the green gaze cursor on a white canvas."""
+    # cv2.circle(frame, (cx, cy), radius=50, color=(0, 255, 0), thickness=2)
 
 
 # --------------------
@@ -174,10 +182,22 @@ def main():
 
             cx, cy = int(Sx[0].ravel()[0]), int(Sy[0].ravel()[0])
 
+            click = get_click(points)
+
+            thickness = 2
+            color = (0, 255, 0)
+            if click == "right":
+                color = (255, 0, 0)
+                thickness = -1
+            elif click == "left":
+                color = (255, 255, 0)
+                thickness = -1
+
             # Render
             frame = np.ones(
                 (SCREEN_SIZE[1], SCREEN_SIZE[0], 3), dtype=np.uint8) * 255
-            draw_cursor(frame, cx, cy)
+            cv2.circle(frame, (cx, cy), radius=50,
+                       color=color, thickness=thickness)
             cv2.imshow(WINDOW_NAME, frame)
 
             if cv2.waitKey(1) == ord("q"):

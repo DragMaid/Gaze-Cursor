@@ -77,16 +77,16 @@ class HeadExtractor:
         AD = (LID + RID) / 2
 
         # Left eye vertical point (2 parts)
-        LEVS1 = [158, 145]
+        LEVS1 = [160, 144]
         LEVS1 = tuple(convert_to_coordinates(
             (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in LEVS1)
 
-        LEVS2 = [159, 153]
+        LEVS2 = [158, 153]
         LEVS2 = tuple(convert_to_coordinates(
             (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in LEVS2)
 
         # Right eye vertical point (2 parts)
-        REVS1 = [386, 374]
+        REVS1 = [387, 373]
         REVS1 = tuple(convert_to_coordinates(
             (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in REVS1)
 
