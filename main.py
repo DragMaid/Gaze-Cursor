@@ -61,23 +61,6 @@ def calibrate(calibrator, lm, head_extractor):
             break
 
 
-def train_models(calibrator):
-    """Train regression models for X and Y mappings."""
-    (X, XA), (Y, YA) = calibrator.get_regression_data()
-    X, XA = np.array(X).reshape(-1, 1), np.array(XA).reshape(-1, 1)
-    Y, YA = np.array(Y).reshape(-1, 1), np.array(YA).reshape(-1, 1)
-
-    return (
-        train_regression_model(X, XA),
-        train_regression_model(Y, YA)
-    )
-
-
-# def draw_cursor(frame, cx, cy, radius=50, color=(0.255, 0)):
-    # """Draw the green gaze cursor on a white canvas."""
-    # cv2.circle(frame, (cx, cy), radius=50, color=(0, 255, 0), thickness=2)
-
-
 # --------------------
 # Real-Time Calibration Manager
 # --------------------
@@ -103,8 +86,8 @@ class CalibrationManager:
         RTModelX, RTModelY = None, None
 
         if z_values["IDd"] > 0.1:
-            if self.z_values_ex["Sf"] - z_values["Sf"] > 0.1:
-                (X, XA), (Y, YA) = self.calibrator.get_calibration_results()
+            if abs(self.z_values_ex["Sf"] - z_values["Sf"]) > 0.1:
+                (X, XA), (Y, YA) = self.calibrator.get_regression_data()
                 IMm = self.calibrator.get_summary()["Mm"]
                 XRi, YRi = self._calculate_scaled_calibration(
                     (X, Y), IMm, z_values["Sf"]
@@ -143,7 +126,10 @@ def main():
 
         # Calibration phase
         calibrate(calibrator_ui, lm, head_extractor)
-        ModelX, ModelY = train_models(calibrator)
+
+        (X, XA), (Y, YA) = calibrator.get_regression_data()
+        ModelX = train_regression_model(X, XA)
+        ModelY = train_regression_model(Y, YA)
 
         # Initialize recalibration manager
         points = get_lm_points(lm, head_extractor)
@@ -173,12 +159,14 @@ def main():
             y = np.array(points["M"][1]).reshape(-1, 1)
 
             if RTModelX and RTModelY:
-                Sx, Sy = RTModelX.predict(x), RTModelY.predict(y)
-            elif Hm[0] > ht_x or Hm[1] < ht_y:
-                Sx, Sy = ModelX.predict(x) - Hm[0], ModelY.predict(y) - Hm[1]
+                Sx = RTModelX.predict(x)
+                Sy = RTModelY.predict(y)
+            elif abs(Hm[0]) > ht_x or abs(Hm[1]) > ht_y:
+                Sx = ModelX.predict(x) - Hm[0]
+                Sy = ModelY.predict(y) - Hm[1]
             else:
-                Sx, Sy = ModelX.predict(
-                    x) - Hm[0] * 1.15, ModelY.predict(y) - Hm[1] * 1.15
+                Sx = ModelX.predict(x) - Hm[0] * 1.15
+                Sy = ModelY.predict(y) - Hm[1] * 1.15
 
             cx, cy = int(Sx[0].ravel()[0]), int(Sy[0].ravel()[0])
 
