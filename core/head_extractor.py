@@ -1,8 +1,10 @@
 import cv2
 import numpy as np
 import mediapipe as mp
-from math import sqrt, pow
-from core.ui.utils import convert_to_coordinates
+from core.ui.utils import (
+    convert_to_coordinates,
+    calculate_euclidian_distance,
+    calculate_mid_point)
 
 
 class HeadExtractor:
@@ -36,12 +38,6 @@ class HeadExtractor:
         self.frame_w = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         self.frame_h = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
-    @staticmethod
-    def _calculate_mid_point(point1, point2):
-        a = np.array(tuple(float(c) for c in point1))
-        b = np.array(tuple(float(c) for c in point2))
-        return (a + b) / 2
-
     def _calculate_points(self, mp_image, lm_res):
         """
         Convert LandmarkerResult into structured points.
@@ -62,35 +58,50 @@ class HeadExtractor:
             (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in LII))
         RI = np.array(list(convert_to_coordinates(
             (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in RII))
+
+        # Glabella point
         G = convert_to_coordinates((lm_res[GI].x, lm_res[GI].y), img.shape)
 
-        LIC = self._calculate_mid_point(LI[0], LI[1])
-        RIC = self._calculate_mid_point(RI[0], RI[1])
-        M = self._calculate_mid_point(LIC, RIC)
+        # Left / Right eye iris center point
+        LIC = calculate_mid_point(*LI)
+        RIC = calculate_mid_point(*RI)
 
-        LID = sqrt(pow((LI[0] - LI[1])[0], 2) + pow((LI[0] - LI[1])[1], 2))
-        RID = sqrt(pow((RI[0] - RI[1])[0], 2) + pow((RI[0] - RI[1])[1], 2))
+        # Both iris midpoint
+        M = calculate_mid_point(LIC, RIC)
 
+        # Left / Right eye diameters
+        LID = calculate_euclidian_distance(*LI)
+        RID = calculate_euclidian_distance(*RI)
+
+        # Average iris diameter
         AD = (LID + RID) / 2
 
-        LEVS = [(158, 159), (145, 153)]  # Left eye vertical points
-        LEVS = [list(convert_to_coordinates(
-            (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in seg) for seg in LEVS]
-        LEV = tuple(tuple(self._calculate_mid_point(
-            seg[0], seg[1])) for seg in LEVS)
+        # Left eye vertical point (2 parts)
+        LEVS1 = [158, 145]
+        LEVS1 = tuple(convert_to_coordinates(
+            (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in LEVS1)
 
-        REVS = [(386, 385), (374, 380)]  # Right eye vertical points
-        REVS = [list(convert_to_coordinates(
-            (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in seg) for seg in REVS]
-        REV = tuple(tuple(self._calculate_mid_point(
-            seg[0], seg[1])) for seg in REVS)
+        LEVS2 = [159, 153]
+        LEVS2 = tuple(convert_to_coordinates(
+            (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in LEVS2)
 
+        # Right eye vertical point (2 parts)
+        REVS1 = [386, 374]
+        REVS1 = tuple(convert_to_coordinates(
+            (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in REVS1)
+
+        REVS2 = [385, 380]
+        REVS2 = tuple(convert_to_coordinates(
+            (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in REVS2)
+
+        # Left eye horizontal point (2 points)
         LEHS = [33, 133]
-        LEH = tuple(convert_to_coordinates(
+        LEHS = tuple(convert_to_coordinates(
             (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in LEHS)
 
-        REHS = [362, 263]  # Right Eye Horizontal points
-        REH = tuple(convert_to_coordinates(
+        # Right eye horizontal point (2 points)
+        REHS = [362, 263]
+        REHS = tuple(convert_to_coordinates(
             (lm_res[idx].x, lm_res[idx].y), img.shape) for idx in REHS)
 
         points = {
@@ -99,10 +110,12 @@ class HeadExtractor:
             "G": tuple(G),
             "M": tuple(M),
             "AD": AD,
-            "LEV": LEV,
-            "REV": REV,
-            "LEH": LEH,
-            "REH": REH,
+            "LEVS1": LEVS1,
+            "LEVS2": LEVS2,
+            "REVS1": REVS1,
+            "REVS2": REVS2,
+            "LEHS": LEHS,
+            "REHS": REHS,
         }
 
         return points

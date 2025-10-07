@@ -2,6 +2,7 @@ from core.regression import train_regression_model
 from core.calibration import OpenCVCalibratorUI, Calibrator
 from core.head_extractor import HeadExtractor
 from core.landmarker import Landmarker
+from core.ui.utils import calculate_euclidian_distance
 from pathlib import Path
 import numpy as np
 import cv2
@@ -33,7 +34,17 @@ def calibrate(calibrator, lm, head_extractor):
     """Run calibration UI until complete or quit."""
     while True:
         points = get_lm_points(lm, head_extractor)
+
         calibrator.run(points)
+
+        # D = calculate_euclidian_distance
+        # RLIM = (D(*points["REVS1"]) + D(*points["REVS2"])) * D(*points["REHS"])
+        # LLIM = (D(*points["LEVS1"]) + D(*points["LEVS2"])) * D(*points["LEHS"])
+        # RIM = LLIM / RLIM
+
+        # # print(RIM)
+        # if RIM <= 0.83:
+            # print(True)
 
         if not calibrator.is_calibrating:
             break
