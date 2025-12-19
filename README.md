@@ -7,12 +7,14 @@ The project focuses on **accurate gaze-to-screen mapping**, low-latency inferenc
 ---
 
 ## Architecture Overview
-![Architecture Diagram](assets/flowchart.drawio.png)
+<p align="center">
+  <img src="assets/flowchart.drawio.png" width="600">
+</p>
 
 ---
 
 ## Demo
-![Demo Video](https://github.com/user-attachments/assets/2a49461d-6632-4b7c-8138-77f455fe4471)
+https://github.com/user-attachments/assets/2a49461d-6632-4b7c-8138-77f455fe4471
 
 ---
 
