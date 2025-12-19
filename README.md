@@ -12,7 +12,7 @@ The project focuses on **accurate gaze-to-screen mapping**, low-latency inferenc
 ---
 
 ## Demo
-![Demo Video](assets/gazetracker.mp4)
+![Demo Video](https://raw.githubusercontent.com/DragMaid/Gaze-Cursor/main/assets/gazetracker.mp4)
 
 ---
 
