@@ -2,6 +2,8 @@ import mediapipe as mp
 
 
 class Landmarker:
+    """Define all the face landmarks."""
+
     BaseOptions = mp.tasks.BaseOptions
     FaceLandmarker = mp.tasks.vision.FaceLandmarker
     FaceLandmarkerOptions = mp.tasks.vision.FaceLandmarkerOptions

@@ -1,5 +1,6 @@
 from core.ui.utils import convert_to_coordinates
 from collections import defaultdict
+from core.regression import train_regression_model
 import time
 import numpy as np
 import cv2
@@ -167,3 +168,54 @@ class OpenCVCalibratorUI:
         self._draw_calibration_point(frame, point)
         self._handle_clicked_point(point)
         self._update_calibrator(calibrate_point)
+
+
+class CalibrationManager:
+    """Manage calibration process."""
+
+    def __init__(self, calibrator, frame_size):
+        self.calibrator = calibrator
+        self.f_w, self.f_h = frame_size
+        self.z_values_ex = None
+
+    def initialize(self, points):
+        """Store initial z-values baseline."""
+        self.z_values_ex = self._calculate_z_values(points)
+
+    def _calculate_z_values(self, points):
+        ex_points = self.calibrator.get_summary()
+        IDd = abs(points["AD"] - ex_points["Am"])
+        Sf = (ex_points["Am"] + IDd) / ex_points["Am"]
+        return {"IDd": IDd, "Sf": Sf}
+
+    def maybe_recalibrate(self, points):
+        """Perform real-time recalibration if head moved significantly."""
+        z_values = self._calculate_z_values(points)
+        RTModelX, RTModelY = None, None
+
+        if z_values["IDd"] > 0.1:
+            if abs(self.z_values_ex["Sf"] - z_values["Sf"]) > 0.1:
+                (X, XA), (Y, YA) = self.calibrator.get_regression_data()
+                IMm = self.calibrator.get_summary()["Mm"]
+                XRi, YRi = self._calculate_scaled_calibration(
+                    (X, Y), IMm, z_values["Sf"]
+                )
+                RTModelX = train_regression_model(XRi, XA)
+                RTModelY = train_regression_model(YRi, YA)
+
+        return RTModelX, RTModelY
+
+    def _calculate_scaled_calibration(self, points, IMm, Sf):
+        """Scale calibration points for real-time adaptation."""
+        X, Y = points
+        XRi, YRi = [], []
+
+        for x in X:
+            Nx = (IMm[0] + (Sf + 1) / 2) * (IMm[0] - x)
+            XRi.append(min(max(Nx, 0), self.f_w))
+
+        for y in Y:
+            Ny = (IMm[1] + (Sf + 1) / 2) * (IMm[1] - y)
+            YRi.append(min(max(Ny, 0), self.f_h))
+
+        return XRi, YRi
