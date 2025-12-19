@@ -4,6 +4,7 @@ from core.head_extractor import HeadExtractor
 from core.landmarker import Landmarker
 from core.ui.utils import calculate_euclidian_distance
 from pathlib import Path
+from datetime import datetime
 import numpy as np
 import cv2
 
@@ -30,21 +31,41 @@ def get_lm_points(lm, head_extractor):
     return points
 
 
-def get_click(points):
-    """Calculate which eye is blinking to register mouse click."""
-    D = calculate_euclidian_distance
-    RLIM = (D(*points["REVS1"]) + D(*points["REVS2"])) * D(*points["REHS"])
-    LLIM = (D(*points["LEVS1"]) + D(*points["LEVS2"])) * D(*points["LEHS"])
-    RIM = LLIM / RLIM
+class ClickDetector:
+    def __init__(self, click_time_threshold):
+        self.dt = -1  # -1 indicate not initialized yet
+        self.first_click = True
+        self.click_time_threshold = click_time_threshold
 
-    # return RIM
-    if RIM <= 0.6:
-        return "left"
+    def get_click(self, points):
+        """Calculate which eye is blinking to register mouse click."""
+        state = False
+        D = calculate_euclidian_distance
+        RLIM = (D(*points["REVS1"]) + D(*points["REVS2"])) * D(*points["REHS"])
+        LLIM = (D(*points["LEVS1"]) + D(*points["LEVS2"])) * D(*points["LEHS"])
+        RIM = LLIM / RLIM
 
-    if RIM > 1.5:
-        return "right"
+        # return RIM
+        if RIM <= 0.6:
+            state = "left"
 
-    return False
+        elif RIM > 1.5:
+            state = "right"
+
+        # state management
+        if state:
+            if self.first_click:
+                self.dt = datetime.now()
+                self.first_click = False
+                state = False
+            else:
+                ms = (datetime.now() - self.dt).total_seconds() * 1000
+                state = state if ms > self.click_time_threshold else False
+        else:
+            self.dt = -1
+            self.first_click = True
+
+        return state
 
 
 def calibrate(calibrator, lm, head_extractor):
@@ -117,6 +138,7 @@ class CalibrationManager:
 # Main Loop
 # --------------------
 def main():
+    CLICK_TIME_THRESHOLD_MS = 300
     landmarker = Landmarker(MODEL_PATH)
     calibrator = Calibrator(size=SCREEN_SIZE)
     calibrator_ui = OpenCVCalibratorUI(calibrator)
@@ -136,6 +158,9 @@ def main():
         calib_mgr = CalibrationManager(calibrator, (f_w, f_h))
         calib_mgr.initialize(points)
 
+        # Click Detector
+        click_det = ClickDetector(CLICK_TIME_THRESHOLD_MS)
+
         # Movement threshold
         ht_x, ht_y = HEAD_THRESHOLD_RATIO * f_w, HEAD_THRESHOLD_RATIO * f_h
 
@@ -149,28 +174,30 @@ def main():
             if not points:
                 continue
 
-            Gm = calibrator.get_summary()["Gm"]
-            Hm = [points["G"][0] - Gm[0], points["G"][1] - Gm[1]]
+            # TODO: add a counter for click duration before activation
+            click = click_det.get_click(points)
 
-            RTModelX, RTModelY = calib_mgr.maybe_recalibrate(points)
+            if not click:
+                Gm = calibrator.get_summary()["Gm"]
+                Hm = [points["G"][0] - Gm[0], points["G"][1] - Gm[1]]
 
-            # Predict gaze
-            x = np.array(points["M"][0]).reshape(-1, 1)
-            y = np.array(points["M"][1]).reshape(-1, 1)
+                RTModelX, RTModelY = calib_mgr.maybe_recalibrate(points)
 
-            if RTModelX and RTModelY:
-                Sx = RTModelX.predict(x)
-                Sy = RTModelY.predict(y)
-            elif abs(Hm[0]) > ht_x or abs(Hm[1]) > ht_y:
-                Sx = ModelX.predict(x) - Hm[0]
-                Sy = ModelY.predict(y) - Hm[1]
-            else:
-                Sx = ModelX.predict(x) - Hm[0] * 1.15
-                Sy = ModelY.predict(y) - Hm[1] * 1.15
+                # Predict gaze
+                x = np.array(points["M"][0]).reshape(-1, 1)
+                y = np.array(points["M"][1]).reshape(-1, 1)
 
-            cx, cy = int(Sx[0].ravel()[0]), int(Sy[0].ravel()[0])
+                if RTModelX and RTModelY:
+                    Sx = RTModelX.predict(x)
+                    Sy = RTModelY.predict(y)
+                elif abs(Hm[0]) > ht_x or abs(Hm[1]) > ht_y:
+                    Sx = ModelX.predict(x) - Hm[0]
+                    Sy = ModelY.predict(y) - Hm[1]
+                else:
+                    Sx = ModelX.predict(x) - Hm[0] * 1.15
+                    Sy = ModelY.predict(y) - Hm[1] * 1.15
 
-            click = get_click(points)
+                cx, cy = int(Sx[0].ravel()[0]), int(Sy[0].ravel()[0])
 
             thickness = 2
             color = (0, 255, 0)
