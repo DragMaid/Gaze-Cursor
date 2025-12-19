@@ -1,9 +1,9 @@
-import numpy as np
 import cv2
+import numpy as np
 
 
 class HeadClickRenderer:
-    """Displays cursor, target points, and handles collision detection."""
+    """Displays cursor, labeled target points, and handles collision detection."""
 
     def __init__(self, screen_size, target_points):
         self.screen_size = screen_size
@@ -14,14 +14,34 @@ class HeadClickRenderer:
         self.radius = 50
 
     def render(self, cx, cy, click_direction):
-        """Draw the cursor and target points, returns index if clicked on a target."""
+        """Draw the cursor, labeled target points, and return index if clicked on current target."""
         frame = np.ones(
             (self.screen_size[1], self.screen_size[0], 3), dtype=np.uint8) * 255
 
-        # Draw target points
+        font = cv2.FONT_HERSHEY_SIMPLEX
+        font_scale = 1
+        font_thickness = 2
+
+        # Draw target points with labels
         for idx, (tx, ty) in enumerate(self.target_points):
-            color = (0, 255, 0) if self.completed_points[idx] else (0, 0, 255)
+            if self.completed_points[idx]:
+                color = (0, 255, 0)  # Completed points: green
+            elif idx == self.current_point_idx:
+                color = (0, 0, 255)  # Current point: red
+            else:
+                color = (100, 100, 100)  # Future points: gray
+
+            # Draw circle
             cv2.circle(frame, (tx, ty), 30, color, 2)
+
+            # Draw label number
+            label_text = str(idx + 1)
+            text_size = cv2.getTextSize(
+                label_text, font, font_scale, font_thickness)[0]
+            text_x = tx - text_size[0] // 2
+            text_y = ty + text_size[1] // 2
+            cv2.putText(frame, label_text, (text_x, text_y),
+                        font, font_scale, color, font_thickness)
 
         # Draw cursor
         thickness = 2
@@ -34,7 +54,7 @@ class HeadClickRenderer:
             thickness = -1
         cv2.circle(frame, (cx, cy), self.radius, color, thickness)
 
-        # Check collision
+        # Check collision only with the current target
         clicked_idx = None
         if click_direction:
             tx, ty = self.target_points[self.current_point_idx]
@@ -42,6 +62,7 @@ class HeadClickRenderer:
             if distance < self.radius:
                 clicked_idx = self.current_point_idx
                 self.completed_points[self.current_point_idx] = True
+                # Move to next target, clamp at last
                 self.current_point_idx = min(
                     self.current_point_idx + 1, self.num_points - 1)
 

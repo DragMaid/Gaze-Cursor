@@ -33,7 +33,6 @@ class ClickDetector:
 
         # determine generic state (pause cursor) if either eye is small
         eyes_closed_state = L_O < self.eye_close_threshold or R_O < self.eye_close_threshold
-        print(L_O, R_O)
 
         # click_direction management
         if eyes_closed_state:
