@@ -18,6 +18,8 @@ WINDOW_NAME = "View"
 SCREEN_SIZE = (1920, 1080)
 HEAD_THRESHOLD_RATIO = 0.1  # % of frame size to tolerate
 CLICK_TIME_THRESHOLD_MS = 300
+CALIBRATE_TIME_SECS = 0
+EYE_CLOSE_THRESHOLD = 0.1
 
 
 # --------------------
@@ -53,7 +55,8 @@ def calibrate(calibrator, lm, head_extractor):
 def main():
     landmarker = Landmarker(MODEL_PATH)
     calibrator = Calibrator(size=SCREEN_SIZE)
-    calibrator_ui = OpenCVCalibratorUI(calibrator)
+    calibrator_ui = OpenCVCalibratorUI(
+        calibrator, calibrate_time=CALIBRATE_TIME_SECS)
 
     with landmarker as lm, HeadExtractor(view=True) as head_extractor:
         f_w, f_h = head_extractor.get_frame_size()
@@ -71,9 +74,9 @@ def main():
         calib_mgr.initialize(points)
 
         # Click Detector
-        click_det = ClickDetector(CLICK_TIME_THRESHOLD_MS)
+        click_det = ClickDetector(CLICK_TIME_THRESHOLD_MS, EYE_CLOSE_THRESHOLD)
         smoother = CursorSmoother()
-        limiter = VelocityLimiter()
+        limiter = VelocityLimiter(max_px_per_frame=50)
 
         # Movement threshold
         ht_x, ht_y = HEAD_THRESHOLD_RATIO * f_w, HEAD_THRESHOLD_RATIO * f_h
@@ -82,16 +85,21 @@ def main():
         cv2.namedWindow(WINDOW_NAME, cv2.WND_PROP_FULLSCREEN)
         cv2.resizeWindow(WINDOW_NAME, *SCREEN_SIZE)
 
+        cx, cy = SCREEN_SIZE[0] // 2, SCREEN_SIZE[1] // 2
+        click_in_progress = False
+
         # Main loop
         while True:
             points = get_lm_points(lm, head_extractor)
             if not points:
                 continue
 
-            # TODO: add a counter for click duration before activation
-            click = click_det.get_click(points)
+            click_direction, eye_close_state = click_det.get_click(points)
 
-            if not click:
+            if click_direction and not click_in_progress:
+                click_in_progress = True
+
+            if not eye_close_state and not click_in_progress:
                 Gm = calibrator.get_summary()["Gm"]
                 Hm = [points["G"][0] - Gm[0], points["G"][1] - Gm[1]]
 
@@ -115,12 +123,15 @@ def main():
                 cx, cy = smoother.update(cx, cy)
                 cx, cy = limiter.apply(cx, cy)
 
+            if not eye_close_state:
+                click_in_progress = False
+
             thickness = 2
             color = (0, 255, 0)
-            if click == "right":
+            if click_direction == "right":
                 color = (255, 0, 0)
                 thickness = -1
-            elif click == "left":
+            elif click_direction == "left":
                 color = (255, 255, 0)
                 thickness = -1
 
